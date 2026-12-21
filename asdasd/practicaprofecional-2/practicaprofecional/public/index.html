@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Control de Stock - Drugstore (LAN)</title>
+<style>
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: #f1f5f9; color: #1e293b; }
+  header { background: #1e3a8a; color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
+  header h1 { margin: 0; font-size: 1.2rem; }
+  .container { max-width: 1150px; margin: 20px auto; padding: 0 16px; }
+  .card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 20px; }
+  .login-box { max-width: 380px; margin: 80px auto; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .tab-btn { background: #e2e8f0; border: none; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; color: #334155; }
+  .tab-btn.active { background: #2563eb; color: #fff; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  input, select { width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.95rem; }
+  button.btn { background: #2563eb; color: #fff; border: none; padding: 9px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+  button.btn-success { background: #16a34a; }
+  button.btn-danger { background: #dc2626; }
+  button.btn-warn { background: #d97706; }
+  button.btn-sm { padding: 5px 10px; font-size: 0.85rem; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.92rem; }
+  th, td { border-bottom: 1px solid #e2e8f0; padding: 10px 8px; text-align: left; }
+  th { background: #f8fafc; font-weight: 700; color: #475569; }
+  .badge { padding: 3px 8px; border-radius: 12px; font-size: 0.8rem; font-weight: bold; }
+  .badge-low { background: #fee2e2; color: #b91c1c; }
+  .badge-ok { background: #dcfce7; color: #15803d; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+
+<!-- VISTA DE LOGIN -->
+<div id="login-view" class="card login-box">
+  <h2 style="margin-top:0; color:#1e3a8a;">Acceso al Sistema de Stock</h2>
+  <p style="font-size:0.9rem; color:#64748b;">Red Local (LAN) - Personal Autorizado</p>
+  <form id="login-form">
+    <div style="margin-bottom:12px;">
+      <label>Usuario</label>
+      <input type="text" id="login-user" required placeholder="Ej: admin">
+    </div>
+    <div style="margin-bottom:16px;">
+      <label>Contraseña</label>
+      <input type="password" id="login-pass" required placeholder="••••••••">
+    </div>
+    <button type="submit" class="btn" style="width:100%;">Ingresar</button>
+  </form>
+</div>
+
+<!-- VISTA PRINCIPAL -->
+<div id="app-view" class="hidden">
+  <header>
+    <h1>Sistema de Control de Stock — Drugstore (LAN)</h1>
+    <div>
+      <span id="user-info" style="margin-right:14px; font-size:0.9rem;"></span>
+      <button class="btn btn-danger btn-sm" onclick="logout()">Cerrar Sesión</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="tabs">
+      <button class="tab-btn active" onclick="showTab('productos', this)">1. Productos y Stock</button>
+      <button class="tab-btn" onclick="showTab('categorias', this)">2. Categorías</button>
+      <button class="tab-btn" onclick="showTab('reportes', this)">3. Reportes Filtrados</button>
+      <button class="tab-btn" onclick="showTab('usuarios', this)">4. Usuarios</button>
+      <button class="tab-btn" onclick="showTab('logs', this)">5. Logs (Login/Logout)</button>
+    </div>
+
+    <!-- SECCIÓN 1: PRODUCTOS Y MOVIMIENTOS DE STOCK -->
+    <div id="tab-productos" class="tab-content">
+      <div class="card">
+        <h3 style="margin-top:0;">Registrar Nuevo Producto</h3>
+        <form id="form-producto" class="grid">
+          <input type="text" id="prod-codigo" placeholder="Código de barras (opcional)">
+          <input type="text" id="prod-nombre" required placeholder="Nombre del producto">
+          <select id="prod-categoria" required></select>
+          <input type="number" step="0.01" id="prod-precio" required placeholder="Precio venta ($)">
+          <input type="number" id="prod-stock" required placeholder="Stock inicial" value="0">
+          <input type="number" id="prod-minimo" required placeholder="Stock mínimo alerta" value="5">
+          <button type="submit" class="btn btn-success">Agregar Producto</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;">Registrar Movimiento de Stock (Alta / Baja / Modificación)</h3>
+        <form id="form-movimiento" class="grid">
+          <select id="mov-producto" required></select>
+          <select id="mov-tipo" required>
+            <option value="ALTA">ALTA (Ingreso mercadería)</option>
+            <option value="BAJA">BAJA (Salida / Merma)</option>
+            <option value="MODIFICACION">MODIFICACIÓN (Ajuste exacto)</option>
+          </select>
+          <input type="number" id="mov-cantidad" required min="0" placeholder="Cantidad">
+          <input type="text" id="mov-obs" placeholder="Observación (ej: Compra proveedor)">
+          <button type="submit" class="btn">Aplicar Movimiento</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;">Inventario Actual</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Cód. Barras</th>
+              <th>Producto</th>
+              <th>Categoría</th>
+              <th>Precio</th>
+              <th>Stock Actual</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-productos"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SECCIÓN 2: CATEGORÍAS -->
+    <div id="tab-categorias" class="tab-content hidden">
+      <div class="card">
+        <h3 style="margin-top:0;">Nueva Categoría</h3>
+        <form id="form-categoria" class="grid">
+          <input type="text" id="cat-nombre" required placeholder="Nombre de categoría (ej: Bebidas, Golosinas)">
+          <input type="text" id="cat-desc" placeholder="Descripción breve">
+          <button type="submit" class="btn btn-success">Guardar Categoría</button>
+        </form>
+        <table>
+          <thead><tr><th>ID</th><th>Nombre</th><th>Descripción</th><th>Acción</th></tr></thead>
+          <tbody id="tabla-categorias"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SECCIÓN 3: REPORTES CON FILTROS -->
+    <div id="tab-reportes" class="tab-content hidden">
+      <div class="card">
+        <h3 style="margin-top:0;">Reportes de Movimientos de Stock</h3>
+        <div class="grid">
+          <div><label>Desde fecha:</label><input type="date" id="rep-desde"></div>
+          <div><label>Hasta fecha:</label><input type="date" id="rep-hasta"></div>
+          <div><label>Categoría:</label><select id="rep-categoria"><option value="">Todas</option></select></div>
+          <div><label>Producto:</label><select id="rep-producto"><option value="">Todos</option></select></div>
+          <div>
+            <label>Tipo de Movimiento:</label>
+            <select id="rep-tipo">
+              <option value="">Todos</option>
+              <option value="ALTA">ALTA</option>
+              <option value="BAJA">BAJA</option>
+              <option value="MODIFICACION">MODIFICACIÓN</option>
+            </select>
+          </div>
+          <div style="display:flex; align-items:flex-end;">
+            <button class="btn" style="width:100%;" onclick="cargarReportes()">Filtrar Reporte</button>
+          </div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha/Hora</th>
+              <th>Tipo</th>
+              <th>Producto</th>
+              <th>Categoría</th>
+              <th>Cant.</th>
+              <th>Stock Ant. → Nuevo</th>
+              <th>Usuario</th>
+              <th>Observación</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-reportes"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SECCIÓN 4: USUARIOS -->
+    <div id="tab-usuarios" class="tab-content hidden">
+      <div class="card">
+        <h3 style="margin-top:0;">Alta de Usuarios del Sistema</h3>
+        <form id="form-usuario" class="grid">
+          <input type="text" id="usr-nombre" required placeholder="Nombre completo">
+          <input type="text" id="usr-username" required placeholder="Usuario (login)">
+          <input type="password" id="usr-pass" required placeholder="Contraseña">
+          <select id="usr-rol">
+            <option value="OPERADOR">OPERADOR</option>
+            <option value="ADMIN">ADMIN</option>
+          </select>
+          <button type="submit" class="btn btn-success">Crear Usuario</button>
+        </form>
+        <table>
+          <thead><tr><th>ID</th><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Estado</th></tr></thead>
+          <tbody id="tabla-usuarios"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SECCIÓN 5: LOGS DE ACCESO -->
+    <div id="tab-logs" class="tab-content hidden">
+      <div class="card">
+        <h3 style="margin-top:0;">Historial de Log (Login y Logout)</h3>
+        <table>
+          <thead><tr><th>Fecha y Hora</th><th>Usuario</th><th>Acción</th><th>IP Local</th></tr></thead>
+          <tbody id="tabla-logs"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+let token = localStorage.getItem('token');
+let usuarioActual = JSON.parse(localStorage.getItem('usuario') || 'null');
+
+async function api(url, options = {}) {
+  options.headers = {
+    'Content-Type': 'application/json',
+    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+  };
+  const res = await fetch(url, options);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Error en la petición');
+  return data;
+}
+
+// LOGIN
+document.getElementById('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const data = await api('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        username: document.getElementById('login-user').value,
+        password: document.getElementById('login-pass').value
+      })
+    });
+    token = data.token;
+    usuarioActual = data.usuario;
+    localStorage.setItem('token', token);
+    localStorage.setItem('usuario', JSON.stringify(usuarioActual));
+    iniciarApp();
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+async function logout() {
+  try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
+  localStorage.clear();
+  location.reload();
+}
+
+function iniciarApp() {
+  if (!token) return;
+  document.getElementById('login-view').classList.add('hidden');
+  document.getElementById('app-view').classList.remove('hidden');
+  document.getElementById('user-info').textContent = `${usuarioActual.nombre} (${usuarioActual.rol})`;
+  cargarTodo();
+}
+
+function showTab(tabId, btn) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+  document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+  document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+  btn.classList.add('active');
+  if (tabId === 'reportes') cargarReportes();
+  if (tabId === 'logs') cargarLogs();
+  if (tabId === 'usuarios') cargarUsuarios();
+}
+
+async function cargarTodo() {
+  await cargarCategorias();
+  await cargarProductos();
+}
+
+// CATEGORÍAS
+async function cargarCategorias() {
+  const cats = await api('/api/categorias');
+  const tbody = document.getElementById('tabla-categorias');
+  const selectProd = document.getElementById('prod-categoria');
+  const selectRep = document.getElementById('rep-categoria');
+
+  tbody.innerHTML = '';
+  selectProd.innerHTML = '';
+  selectRep.innerHTML = '<option value="">Todas</option>';
+
+  cats.forEach(c => {
+    tbody.innerHTML += `
+      <tr>
+        <td>${c.id_categoria}</td>
+        <td>${c.nombre}</td>
+        <td>${c.descripcion || ''}</td>
+        <td><button class="btn btn-danger btn-sm" onclick="eliminarCategoria(${c.id_categoria})">Baja</button></td>
+      </tr>`;
+    selectProd.innerHTML += `<option value="${c.id_categoria}">${c.nombre}</option>`;
+    selectRep.innerHTML += `<option value="${c.id_categoria}">${c.nombre}</option>`;
+  });
+}
+
+document.getElementById('form-categoria').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/categorias', {
+      method: 'POST',
+      body: JSON.stringify({
+        nombre: document.getElementById('cat-nombre').value,
+        descripcion: document.getElementById('cat-desc').value
+      })
+    });
+    e.target.reset();
+    cargarCategorias();
+  } catch (err) { alert(err.message); }
+});
+
+async function eliminarCategoria(id) {
+  if (!confirm('¿Dar de baja esta categoría?')) return;
+  await api(`/api/categorias/${id}`, { method: 'DELETE' });
+  cargarCategorias();
+}
+
+// PRODUCTOS Y STOCK
+async function cargarProductos() {
+  const prods = await api('/api/productos');
+  const tbody = document.getElementById('tabla-productos');
+  const selectMov = document.getElementById('mov-producto');
+  const selectRep = document.getElementById('rep-producto');
+
+  tbody.innerHTML = '';
+  selectMov.innerHTML = '';
+  selectRep.innerHTML = '<option value="">Todos</option>';
+
+  prods.forEach(p => {
+    const bajo = p.stock_actual <= p.stock_minimo;
+    tbody.innerHTML += `
+      <tr>
+        <td>${p.codigo_barras || '-'}</td>
+        <td>${p.nombre}</td>
+        <td>${p.categoria_nombre}</td>
+        <td>$${Number(p.precio_venta).toFixed(2)}</td>
+        <td>${p.stock_actual}</td>
+        <td><span class="badge ${bajo ? 'badge-low' : 'badge-ok'}">${bajo ? 'Stock Bajo' : 'Normal'}</span></td>
+        <td><button class="btn btn-danger btn-sm" onclick="eliminarProducto(${p.id_producto})">Eliminar</button></td>
+      </tr>`;
+    selectMov.innerHTML += `<option value="${p.id_producto}">${p.nombre} (Stock: ${p.stock_actual})</option>`;
+    selectRep.innerHTML += `<option value="${p.id_producto}">${p.nombre}</option>`;
+  });
+}
+
+document.getElementById('form-producto').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/productos', {
+      method: 'POST',
+      body: JSON.stringify({
+        codigo_barras: document.getElementById('prod-codigo').value,
+        nombre: document.getElementById('prod-nombre').value,
+        id_categoria: document.getElementById('prod-categoria').value,
+        precio_venta: document.getElementById('prod-precio').value,
+        stock_actual: document.getElementById('prod-stock').value,
+        stock_minimo: document.getElementById('prod-minimo').value
+      })
+    });
+    e.target.reset();
+    cargarProductos();
+  } catch (err) { alert(err.message); }
+});
+
+document.getElementById('form-movimiento').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/stock/movimiento', {
+      method: 'POST',
+      body: JSON.stringify({
+        id_producto: document.getElementById('mov-producto').value,
+        tipo_movimiento: document.getElementById('mov-tipo').value,
+        cantidad: document.getElementById('mov-cantidad').value,
+        observacion: document.getElementById('mov-obs').value
+      })
+    });
+    e.target.reset();
+    cargarProductos();
+  } catch (err) { alert(err.message); }
+});
+
+async function eliminarProducto(id) {
+  if (!confirm('¿Dar de baja este producto?')) return;
+  await api(`/api/productos/${id}`, { method: 'DELETE' });
+  cargarProductos();
+}
+
+// REPORTES
+async function cargarReportes() {
+  const params = new URLSearchParams({
+    desde: document.getElementById('rep-desde').value,
+    hasta: document.getElementById('rep-hasta').value,
+    id_categoria: document.getElementById('rep-categoria').value,
+    id_producto: document.getElementById('rep-producto').value,
+    tipo: document.getElementById('rep-tipo').value
+  });
+  const rows = await api(`/api/reportes/movimientos?${params.toString()}`);
+  const tbody = document.getElementById('tabla-reportes');
+  tbody.innerHTML = rows.map(r => `
+    <tr>
+      <td>${r.fecha_hora}</td>
+      <td>${r.tipo_movimiento}</td>
+      <td>${r.producto}</td>
+      <td>${r.categoria}</td>
+      <td>${r.cantidad}</td>
+      <td>${r.stock_anterior} → <strong>${r.stock_nuevo}</strong></td>
+      <td>${r.usuario}</td>
+      <td>${r.observacion || '-'}</td>
+    </tr>`).join('');
+}
+
+// USUARIOS Y LOGS
+async function cargarUsuarios() {
+  const users = await api('/api/usuarios');
+  document.getElementById('tabla-usuarios').innerHTML = users.map(u => `
+    <tr>
+      <td>${u.id_usuario}</td>
+      <td>${u.nombre}</td>
+      <td>${u.username}</td>
+      <td>${u.rol}</td>
+      <td>${u.activo ? 'Activo' : 'Inactivo'}</td>
+    </tr>`).join('');
+}
+
+document.getElementById('form-usuario').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/usuarios', {
+      method: 'POST',
+      body: JSON.stringify({
+        nombre: document.getElementById('usr-nombre').value,
+        username: document.getElementById('usr-username').value,
+        password: document.getElementById('usr-pass').value,
+        rol: document.getElementById('usr-rol').value
+      })
+    });
+    e.target.reset();
+    cargarUsuarios();
+  } catch (err) { alert(err.message); }
+});
+
+async function cargarLogs() {
+  const logs = await api('/api/logs');
+  document.getElementById('tabla-logs').innerHTML = logs.map(l => `
+    <tr>
+      <td>${l.fecha_hora}</td>
+      <td>${l.nombre} (${l.username})</td>
+      <td>${l.accion}</td>
+      <td>${l.ip_local}</td>
+    </tr>`).join('');
+}
+
+if (token) iniciarApp();
+</script>
+</body>
+</html>

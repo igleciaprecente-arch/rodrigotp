@@ -1,0 +1,3 @@
+Credenciales:
+- Usuario: admin
+- Contraseña: admin123
